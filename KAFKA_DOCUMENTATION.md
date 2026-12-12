@@ -8,6 +8,8 @@ This document records the Kafka learning session and covers:
 - Connecting to Kafka from the host machine
 - Listing available topics
 - Describing a topic
+- Producing and consuming records
+- Working with partitions and consumer groups
 - Understanding Kafka's single-node development environment
 
 ## Environment
@@ -167,6 +169,314 @@ kafka-topics.sh \
 ```
 
 Topic deletion depends on the broker's deletion configuration. If deletion is disabled, the command may not remove the topic.
+
+## Topic commands
+
+Run these commands from the Kafka container shell. They use `localhost:9092` because the Kafka broker is running in the same container as the command-line tools.
+
+### Create `hello-world`
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --topic hello-world \
+  --create
+```
+
+- `kafka-topics.sh` is the Kafka topic administration tool.
+- `--bootstrap-server localhost:9092` identifies the broker to contact.
+- `--topic hello-world` sets the topic name.
+- `--create` creates the topic.
+- With no partition or replication options, Kafka uses the broker's configured defaults.
+
+### Create `order-events`
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --create
+```
+
+This creates a second topic using the broker's default partition count and replication factor.
+
+### List topics
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --list
+```
+
+- `--list` prints every topic visible to the broker.
+- The output normally includes `__consumer_offsets`, Kafka's internal consumer-offset topic, as well as user-created topics.
+
+### Describe `order-events`
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --describe
+```
+
+- `--describe` displays topic metadata.
+- The output shows the partition count, replication factor, partition leaders, replicas, and in-sync replicas.
+
+### Create `order-events` with two partitions
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --create \
+  --partitions 2
+```
+
+- `--partitions 2` requests two partitions for the new topic.
+- This command is a separate creation scenario. It cannot create `order-events` with two partitions if the topic already exists from the previous create command.
+- To demonstrate this command, delete `order-events` first, or use a different topic name such as `order-events-partitioned`.
+
+## Producer and consumer commands
+
+The producer and consumer commands are interactive. Run each command in a separate terminal or container shell.
+
+### Produce records to `hello-world`
+
+```bash
+kafka-console-producer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic hello-world
+```
+
+- `kafka-console-producer.sh` starts a console producer.
+- `--bootstrap-server localhost:9092` identifies the broker.
+- `--topic hello-world` selects the destination topic.
+- Type a message and press Enter to send it.
+- Press Ctrl+C to stop the producer.
+
+### Consume records from `hello-world`
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic hello-world
+```
+
+- `kafka-console-consumer.sh` starts a console consumer.
+- Without `--from-beginning`, the consumer starts at the current end of the topic and reads new records.
+- Press Ctrl+C to stop the consumer.
+
+### Consume existing and new records
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic hello-world \
+  --from-beginning
+```
+
+- `--from-beginning` reads records from the earliest available offset.
+- This option does not guarantee that every historical record remains available if retention has deleted older records.
+
+### Display record offsets
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic hello-world \
+  --property print.offset=true
+```
+
+- `--property print.offset=true` adds each record's offset to the console output.
+- This consumer starts at the current end unless `--from-beginning` is also supplied.
+
+### Session record: produce and consume `hello-world` messages
+
+The following session demonstrates the complete producer-to-consumer workflow for the `hello-world` topic.
+
+#### 1. Start the producer
+
+```bash
+kafka-console-producer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic hello-world
+```
+
+The producer was started before the topic existed. Kafka returned a metadata warning:
+
+```text
+Error while fetching metadata ... {hello-world=UNKNOWN_TOPIC_OR_PARTITION}
+```
+
+This warning means that the broker did not yet know the topic. The broker subsequently created `hello-world`, and the producer continued accepting messages. Automatic topic creation depends on the broker's `auto.create.topics.enable` setting.
+
+Messages were entered one line at a time. Pressing Enter sent each line as a separate Kafka record. Empty lines were also sent as records with empty values.
+
+The producer was stopped with Ctrl+C.
+
+#### 2. Consume existing records from the beginning
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic hello-world \
+  --from-beginning
+```
+
+The consumer read the previously produced records and reported:
+
+```text
+Processed a total of 44 messages
+```
+
+The output included `Hello Kafka`, `This is my second message`, and the other messages entered in the producer session. Blank lines appeared for records whose values were empty.
+
+#### 3. Test the offset property
+
+The first attempt used a misspelled property:
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic hello-world \
+  --property print.ofsett=true
+```
+
+`print.ofsett` is not a valid Kafka console-consumer property. It therefore did not print offsets. The command consumed only the two newly produced messages that were available at the time.
+
+The correct property is `print.offset=true`.
+
+#### 4. Print offsets without partition information
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic hello-world \
+  --from-beginning \
+  --property print.offset=true \
+  --property print.partition=false
+```
+
+Representative output:
+
+```text
+Offset:0        Hello Kafka
+Offset:1        This is my second message
+Offset:2        This is my next msg
+Offset:44       offset Nr
+Offset:45       offset2
+Offset:46       offset Nr 3
+```
+
+The complete run processed 47 messages:
+
+```text
+Processed a total of 47 messages
+```
+
+The output demonstrates:
+
+- `Offset` is the record's position within a partition.
+- Offsets start at `0` and increase for each record in that partition.
+- `--from-beginning` reads retained records from the earliest available offset.
+- `print.partition=false` hides the partition column while retaining offset output.
+- A blank line in the output represents a record with an empty value.
+
+#### 5. Use a producer timeout
+
+The session also used:
+
+```bash
+kafka-console-producer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic hello-world \
+  --timeout=50
+```
+
+`--timeout=50` sets the asynchronous producer's maximum queue wait to 50 milliseconds. It controls how long a message can wait for a sufficient batch size; it does not control consumer offset display or the amount of time the producer remains open.
+
+### Produce keyed records to `order-events`
+
+```bash
+kafka-console-producer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --property parse.key=true \
+  --property key.separator=:
+```
+
+- `parse.key=true` tells the producer to separate each input line into a key and a value.
+- `key.separator=:` tells the producer to use `:` as the separator.
+- A line such as `payment-101:completed` creates key `payment-101` and value `completed`.
+- Records with the same key are sent to the same partition, which preserves their ordering within that partition.
+
+### Consume keyed records with a consumer group
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --property print.key=true \
+  --group payment-service
+```
+
+- `--property print.key=true` displays each record key before its value.
+- `--group payment-service` assigns the consumer to the `payment-service` consumer group.
+- Kafka stores this group's committed offsets.
+- If the group has no prior committed offset, the consumer starts according to the broker's default auto-offset-reset policy, commonly `latest`.
+
+## Reset consumer offsets
+
+Use `kafka-consumer-groups.sh` to change committed offsets for a consumer group. Replace `payment-service` with the actual group name.
+
+Always run a dry run before applying a reset:
+
+```bash
+kafka-consumer-groups.sh \
+  --bootstrap-server localhost:9092 \
+  --group payment-service \
+  --topic order-events \
+  --reset-offsets \
+  --shift-by -3 \
+  --dry-run
+```
+
+- `--group` selects the consumer group.
+- `--topic` limits the reset to one topic.
+- `--reset-offsets` requests an offset reset.
+- `--shift-by -3` moves each partition's current offset backward by three records.
+- `--dry-run` displays the proposed result without changing committed offsets.
+
+Apply the reset only after reviewing the dry-run output:
+
+```bash
+kafka-consumer-groups.sh \
+  --bootstrap-server localhost:9092 \
+  --group payment-service \
+  --topic order-events \
+  --reset-offsets \
+  --shift-by -3 \
+  --execute
+```
+
+- `--execute` applies the reset.
+- The consumer group must be inactive before Kafka allows the reset.
+- A reset can cause records to be processed again or can skip records, depending on the selected offset.
+
+## Delete a consumer group
+
+```bash
+kafka-consumer-groups.sh \
+  --bootstrap-server localhost:9092 \
+  --delete \
+  --group my-consumer-group
+```
+
+- `--delete` removes the selected consumer group.
+- `--group` identifies the group to remove.
+- The group must be inactive and must not have active consumers.
+- Deleting a group removes its committed-offset information; it does not delete the topic or its records.
 
 ## Common errors and their causes
 
