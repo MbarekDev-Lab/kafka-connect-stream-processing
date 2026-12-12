@@ -2,7 +2,7 @@
 
 ## Objective
 
-This document records Kafka session:
+This document records the Kafka learning session and covers:
 
 - Running Kafka in a Docker container
 - Connecting to Kafka from the host machine
@@ -18,10 +18,10 @@ The Kafka broker is running in Docker with this image:
 mbarek-streaming/kafka:3.8
 ```
 
-The Kafka CLI distribution is located at:
+The Kafka CLI distribution is located in the repository at:
 
 ```text
-/Users/benraiss/Public/Work/Kafka/kafka_2.13-3.8.1
+kafka_2.13-3.8.1/
 ```
 
 The broker is available on the host at:
@@ -29,6 +29,203 @@ The broker is available on the host at:
 ```text
 localhost:9092
 ```
+
+## Docker and Compose session workflow
+
+The following workflow starts Docker Desktop, verifies the Docker engine, starts the Kafka container, and accesses the Kafka command-line tools.
+
+### 1. Start Docker Desktop
+
+On macOS, start Docker Desktop from the terminal:
+
+```bash
+open -a Docker
+```
+
+Wait until Docker Desktop reports that the engine is running.
+
+### 2. Verify the Docker engine
+
+```bash
+docker info
+docker context show
+```
+
+`docker info` should display a populated server section, including the Docker server version and container information. The active Docker context for Docker Desktop is normally:
+
+```text
+desktop-linux
+```
+
+If the context is not active, switch to it:
+
+```bash
+docker context use desktop-linux
+```
+
+### 3. Start the Kafka environment
+
+The Compose file is located in `setup/compose`. Change to that directory before running Compose:
+
+```bash
+cd setup/compose
+docker compose up
+```
+
+The legacy command is also supported:
+
+```bash
+docker-compose up
+```
+
+To run Compose from the repository root, specify the file explicitly:
+
+```bash
+docker compose -f setup/compose/docker-compose.yaml up
+```
+
+The Compose file starts the `kafka` container and maps host port `9092` to container port `9092`.
+
+### 4. Check the running container
+
+```bash
+docker ps -a
+```
+
+The Kafka container should appear with the name `kafka`, the image `mbarek-streaming/kafka:3.8`, and port mapping `9092`.
+
+### 5. Open a shell inside the Kafka container
+
+```bash
+docker exec -it kafka bash
+```
+
+The container shell is used for Kafka administration commands:
+
+```bash
+kafka-topics.sh --bootstrap-server localhost:9092 --list
+```
+
+To leave the container shell, use:
+
+```bash
+exit
+```
+
+## Topic administration inside the container
+
+Kafka topic commands require both a bootstrap server and one action. Common actions are `--create`, `--list`, `--describe`, and `--delete`.
+
+### Create a topic
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --create \
+  --topic new-topic-created
+```
+
+The command creates the topic with Kafka's default partition count and replication factor.
+
+To specify the partition count and replication factor explicitly:
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --create \
+  --topic new-topic-created \
+  --partitions 1 \
+  --replication-factor 1
+```
+
+### List topics
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --list
+```
+
+The output includes Kafka's internal `__consumer_offsets` topic and any user-created topics.
+
+### Describe a topic
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --describe \
+  --topic new-topic-created
+```
+
+### Delete a topic
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --delete \
+  --topic new-topic-created
+```
+
+Topic deletion depends on the broker's deletion configuration. If deletion is disabled, the command may not remove the topic.
+
+## Common errors and their causes
+
+### Docker daemon is unavailable
+
+Error:
+
+```text
+Cannot connect to the Docker daemon
+```
+
+This means the Docker CLI is installed, but the Docker engine is not running. Start Docker Desktop with:
+
+```bash
+open -a Docker
+```
+
+Wait for the engine to start, then rerun `docker info`.
+
+### Compose cannot find a configuration file
+
+Error:
+
+```text
+no configuration file provided: not found
+```
+
+Compose searches for `docker-compose.yaml` in the current directory. Change to `setup/compose`, or provide the file path explicitly:
+
+```bash
+docker compose -f setup/compose/docker-compose.yaml up
+```
+
+### Topic command has no action
+
+Error:
+
+```text
+Command must include exactly one action
+```
+
+The topic command needs one action, such as `--create`, `--list`, `--describe`, or `--delete`. For example:
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --create \
+  --topic new-topic-created
+```
+
+### Compose reports that `version` is obsolete
+
+Warning:
+
+```text
+the attribute `version` is obsolete
+```
+
+This warning is informational. Newer Compose releases ignore the top-level `version` field. It can be removed from `docker-compose.yaml` to eliminate the warning.
 
 ## 1. Check the running containers
 
@@ -56,10 +253,10 @@ e0e9a1fd54b4   mbarek-streaming/kafka:3.8   "/__cacert_entrypoin…"   4 minutes
 
 ## 2. Enter the Kafka distribution directory
 
-Command:
+From the repository root:
 
 ```bash
-cd /Users/benraiss/Public/Work/Kafka/kafka_2.13-3.8.1
+cd kafka_2.13-3.8.1
 ```
 
 This directory contains the Kafka command-line tools, including `kafka-topics.sh`.
