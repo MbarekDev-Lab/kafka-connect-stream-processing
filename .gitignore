@@ -1,0 +1,9 @@
+.DS_Store
+**/.DS_Store
+
+# Kafka runtime data and generated logs
+setup/compose/data/
+*.log
+
+# Downloaded Kafka binary distribution
+kafka_2.13-3.8.1/
