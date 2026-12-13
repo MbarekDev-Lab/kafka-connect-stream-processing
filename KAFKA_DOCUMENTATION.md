@@ -291,6 +291,30 @@ kafka-console-consumer.sh \
 - `--property print.offset=true` adds each record's offset to the console output.
 - This consumer starts at the current end unless `--from-beginning` is also supplied.
 
+### Limit records returned by each consumer poll
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic hello-world \
+  --from-beginning \
+  --consumer-property max.poll.records=2
+```
+
+`max.poll.records` is a Kafka consumer configuration property. It limits the maximum number of records returned by each `poll()` call.
+
+- `--consumer-property` passes a consumer configuration to `kafka-console-consumer.sh`.
+- `max.poll.records=2` allows at most two records to be returned by one poll call.
+- This is a per-poll limit, not a total message limit.
+- The consumer can continue polling and process additional records after the first two.
+- The default value is `500`.
+- A smaller value can make processing batches easier to observe, but it may increase the number of poll calls.
+
+The `--property` option is different. It configures the console output formatter, while `--consumer-property` configures the Kafka consumer itself. For example:
+
+- `--property print.offset=true` displays offsets.
+- `--consumer-property max.poll.records=2` limits records returned by each poll.
+
 ### Session record: produce and consume `hello-world` messages
 
 The following session demonstrates the complete producer-to-consumer workflow for the `hello-world` topic.
@@ -425,6 +449,464 @@ kafka-console-consumer.sh \
 - `--group payment-service` assigns the consumer to the `payment-service` consumer group.
 - Kafka stores this group's committed offsets.
 - If the group has no prior committed offset, the consumer starts according to the broker's default auto-offset-reset policy, commonly `latest`.
+
+## Latest session review: `order-events`
+
+This sequence records the commands used to create a topic, produce messages, consume them, and test a consumer group.
+
+### Step 1: Enter the Kafka container
+
+From the macOS host:
+
+```bash
+docker exec -it 2ac92d1b4584 bash
+```
+
+- `docker exec` runs a command inside an existing container.
+- `-it` opens an interactive terminal.
+- `2ac92d1b4584` is the container ID used in this session.
+- `bash` starts a shell inside the container.
+
+The container prompt changes to:
+
+```text
+root@2ac92d1b4584:/practice#
+```
+
+The container name can be used instead of the ID:
+
+```bash
+docker exec -it epic_shaw bash
+```
+
+### Step 2: Create `order-events`
+
+Inside the container:
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --create \
+  --topic order-events
+```
+
+- `kafka-topics.sh` manages Kafka topics.
+- `--bootstrap-server localhost:9092` connects to the broker.
+- `--create` requests topic creation.
+- `--topic order-events` names the topic.
+
+The session output was:
+
+```text
+Created topic order-events.
+```
+
+If the topic already exists, Kafka reports an existing-topic error. Use `--list` or `--describe` instead of creating it again.
+
+### Step 3: List topics
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --list
+```
+
+The session output showed:
+
+```text
+order-events
+```
+
+This confirms that the topic exists.
+
+### Step 4: Start a producer
+
+```bash
+kafka-console-producer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events
+```
+
+- `kafka-console-producer.sh` starts an interactive producer.
+- `--topic order-events` sends input to the `order-events` topic.
+- The `>` prompt means the producer is waiting for input.
+- Each line entered and followed by Enter becomes a separate record.
+
+The session entered:
+
+```text
+Order 1
+Order 2
+Order 3
+Order 4
+```
+
+Press Ctrl+C to stop the producer and return to the container shell.
+
+### Step 5: Consume the produced messages
+
+In a separate container shell, run:
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events
+```
+
+The session output was:
+
+```text
+Order 1
+Order 2
+Order 3
+Order 4
+```
+
+The consumer then reported:
+
+```text
+Processed a total of 4 messages
+```
+
+The command read the four records in this session. To guarantee that retained records are read from the earliest available offset, use `--from-beginning`.
+
+To explicitly read retained records from the beginning:
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --from-beginning
+```
+
+### Step 6: Correct a misspelled consumer option
+
+The session first used:
+
+```bash
+kafka-console-consumer.sh \
+  --bootstap-server localhost:9092 \
+  --topic order-events \
+  --group payment-service
+```
+
+`--bootstap-server` is misspelled. Kafka did not recognize it and printed the command help.
+
+The correct option is `--bootstrap-server`:
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --group payment-service
+```
+
+- `--group payment-service` assigns the consumer to the `payment-service` consumer group.
+- Kafka commits offsets for this group.
+- A group with no existing committed offset normally starts at the latest record unless `--from-beginning` is supplied.
+
+To read existing records for the group from the beginning:
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --group payment-service \
+  --from-beginning
+```
+
+### Step 7: Produce keyed records
+
+The producer and consumer are separate commands. A producer creates records; a consumer reads them.
+
+Start a keyed producer:
+
+```bash
+kafka-console-producer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --property parse.key=true \
+  --property key.separator=:
+```
+
+- `parse.key=true` enables key parsing.
+- `key.separator=:` tells the producer to split input at `:`.
+- An input line such as `payment-101:completed` creates key `payment-101` and value `completed`.
+
+The producer prompt remains `>`. Press Ctrl+C to stop it.
+
+### Step 8: Create `order-events` with two partitions
+
+If `order-events` already exists, delete it first:
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --delete \
+  --topic order-events
+```
+
+Then create the topic with two partitions:
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --create \
+  --topic order-events \
+  --partitions 2
+```
+
+- `--partitions 2` creates two partitions.
+- The replication factor uses the broker's default, which is `1` in this single-node setup.
+- A topic cannot be created with `--create` if it already exists.
+
+Verify the result:
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --describe \
+  --topic order-events
+```
+
+### Step 9: Observe consumer-group offsets
+
+The session used `payment-service` as a consumer group and tested both replay and new-message consumption.
+
+To display keys and read from the beginning:
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --group payment-service \
+  --from-beginning \
+  --property print.key=true
+```
+
+The observed output was:
+
+```text
+1
+2
+3
+4
+^CProcessed a total of 0 messages
+```
+
+`print.key=true` requests key output. The session showed keys `1` through `4`. The reported processed count can differ from visible output depending on when the consumer is interrupted and how the formatter processes records.
+
+For a consumer group that already has committed offsets, `--from-beginning` does not reset those offsets. Use `kafka-consumer-groups.sh --reset-offsets` to reset the group intentionally.
+
+The same group was then used without `--from-beginning`:
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --group payment-service
+```
+
+The observed output was:
+
+```text
+ss
+sssss
+ssss
+^CProcessed a total of 3 messages
+```
+
+This demonstrates that a consumer group resumes from its committed offset. Without `--from-beginning`, it does not necessarily replay every topic record.
+
+### Step 10: Create `order-events` with three partitions
+
+The session created `order-events` with three partitions:
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --create \
+  --topic order-events \
+  --partitions 3
+```
+
+The output was:
+
+```text
+Created topic order-events.
+```
+
+This command succeeds only when `order-events` does not already exist. If the topic already exists, delete it first or use another topic name.
+
+The consumer group was then started with `--from-beginning`:
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --group payment-service \
+  --from-beginning
+```
+
+The observed output was:
+
+```text
+order1
+order2
+order4
+^CProcessed a total of 3 messages
+```
+
+The group later consumed records without `--from-beginning`:
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --group payment-service
+```
+
+The session reported:
+
+```text
+Processed a total of 0 messages
+```
+
+This means no new records were available at the group's current committed position when the consumer was stopped.
+
+### Step 11: Test replay after producing keyed records
+
+The session started a consumer group with `--from-beginning` again:
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --group payment-service \
+  --from-beginning
+```
+
+The observed output was:
+
+```text
+1
+1
+Order 1
+
+payment-101:completed
+^CProcessed a total of 3 messages
+```
+
+The output included records created by earlier producer sessions. A blank line represents an empty record value.
+
+The next consumer run without `--from-beginning` read one newly available record:
+
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --group payment-service
+```
+
+The output was:
+
+```text
+ss
+^CProcessed a total of 1 messages
+```
+
+This confirms that the group consumed one record after its current committed position.
+
+### Step 12: Verify that the topic already has three partitions
+
+The session attempted to alter `order-events` to three partitions:
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --alter \
+  --topic order-events \
+  --partitions 3
+```
+
+Kafka returned:
+
+```text
+Topic already has 3 partition(s).
+```
+
+This is an informational error. The topic already has three partitions, so no alteration is needed.
+
+Kafka allows a topic's partition count to increase, but it cannot decrease the partition count.
+
+### Step 13: Open a second shell from the host
+
+The session tried to run Docker from inside the Kafka container:
+
+```bash
+docker exec -it 2ac92d1b4584 bash
+```
+
+The container returned:
+
+```text
+bash: docker: command not found
+```
+
+The Docker CLI is installed on the macOS host, not inside this Kafka container. Open a second terminal on the host and run the command there:
+
+```bash
+docker exec -it 2ac92d1b4584 bash
+```
+
+Do not run `docker exec` from inside the container itself.
+
+### Step 14: Create a separate two-partition topic
+
+The session created another topic for a separate two-partition example:
+
+```bash
+kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --create \
+  --topic order-events-partitioned \
+  --partitions 2
+```
+
+The output was:
+
+```text
+Created topic order-events-partitioned.
+```
+
+This topic is independent of `order-events` and has two partitions.
+
+### Step 15: Produce keyed records
+
+The session used the keyed producer:
+
+```bash
+kafka-console-producer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --property parse.key=true \
+  --property key.separator=:
+```
+
+The following key/value records were entered:
+
+```text
+1:order1
+2:order2
+3:order4
+4:order5
+5:order6
+```
+
+- The text before `:` is the record key.
+- The text after `:` is the record value.
+- Records with the same key are assigned to the same partition.
+- Press Ctrl+C to stop the producer.
 
 ## Reset consumer offsets
 
