@@ -10,10 +10,9 @@ package org.mbarek.kafkaplaygroung.day03;
  * consumers and three partitions, Kafka normally assigns one partition to each
  * consumer.
  *
- * <p>When one consumer leaves, Kafka rebalances the remaining assignments.
- * With the eager assignment protocol, every consumer may revoke its assignments
- * before Kafka distributes them again. With cooperative rebalancing, only the
- * partitions affected by the change are revoked and reassigned.
+ * <p>When one consumer joins or leaves, Kafka rebalances the group. The
+ * cooperative sticky assignor keeps unaffected partitions assigned and revokes
+ * only partitions that must move.
  *
  * <p>Static membership keeps an instance's group membership for
  * {@code session.timeout.ms} after a restart or temporary disconnect. During
@@ -22,10 +21,9 @@ package org.mbarek.kafkaplaygroung.day03;
  * guarantees, and offset commit strategy based on their failure and latency
  * requirements.
  *
- * <p>The current example passes {@code "1"} to every holder. That is useful
- * only for observing the rebalance sequence in the current code; a real
- * three-member static-group experiment requires a unique instance ID per JVM,
- * such as {@code consumer-1}, {@code consumer-2}, and {@code consumer-3}.
+ * <p>Each holder supplies a different instance identifier: {@code 1},
+ * {@code 2}, and {@code 3}. The consumer prefixes these values with
+ * {@code consumer-}, producing unique static group IDs.
  */
 public class Day03KafkaConsumerGroup {
 
@@ -36,13 +34,13 @@ public class Day03KafkaConsumerGroup {
             // It receives all three partitions: [0, 1, 2].
             //
             // Stage 2 - Consumer 2 starts:
-            // Kafka rebalances the group. Consumer 1 keeps partitions [0, 1],
-            // while Consumer 2 receives partition [2].
+            // Kafka rebalances the group. CooperativeStickyAssignor keeps
+            // Consumer 1's existing partitions where possible and moves only
+            // the partition needed to balance the two consumers.
             //
             // Stage 3 - Consumer 3 starts:
-            // Kafka rebalances again. Consumer 1 revokes [0, 1], then receives
-            // only partition [0]. Consumer 2 and Consumer 3 receive the other
-            // partitions in the final three-member assignment.
+            // Kafka rebalances again. Only the partition that must move is
+            // revoked; unaffected partitions remain with their current consumer.
             Day03KafkaConsumer.start("1");
 
         }
@@ -52,13 +50,12 @@ public class Day03KafkaConsumerGroup {
 
         public static void main(String[] args) {
             // Stage 2 - Consumer 2 joins the group:
-            // It receives partition [2], while Consumer 1 keeps [0, 1].
+            // It receives only the partition needed to balance the group.
             //
             // Stage 3 - Consumer 3 joins the group:
-            // Consumer 2 revokes partition [2], then receives partition [1].
-            // This is an eager rebalance: Kafka may revoke assignments from
-            // every consumer before creating the final assignment.
-            Day03KafkaConsumer.start("1");
+            // Only the partition that must move is revoked. Other assignments
+            // remain unchanged.
+            Day03KafkaConsumer.start("2");
 
         }
     }
@@ -67,18 +64,16 @@ public class Day03KafkaConsumerGroup {
 
         public static void main(String[] args) {
             // Stage 3 - Consumer 3 joins the group:
-            // The new member triggers a rebalance for the complete group.
-            // Every consumer can be affected because the eager assignor revokes
-            // existing assignments before Kafka distributes partitions again.
+            // The new member triggers a rebalance for the group. Cooperative
+            // assignment limits the revoke to partitions that must move.
             //
-            // Final expected assignment with three consumers and three partitions:
-            // Consumer 1 -> partition 0
-            // Consumer 2 -> partition 1
-            // Consumer 3 -> partition 2
+            // Final assignment with three consumers and three partitions:
+            // one partition per consumer. The exact partition-to-consumer mapping
+            // is decided by Kafka and is not guaranteed by this example.
             //
             // In production, choose the assignment strategy and shutdown behavior
             // according to the application's availability and processing guarantees.
-            Day03KafkaConsumer.start("1");
+            Day03KafkaConsumer.start("3");
 
         }
     }
