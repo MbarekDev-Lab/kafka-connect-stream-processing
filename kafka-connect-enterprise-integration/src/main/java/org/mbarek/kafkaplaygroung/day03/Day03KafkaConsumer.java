@@ -11,11 +11,11 @@ import java.util.Collections;
 import java.util.Properties;
 import java.util.regex.Pattern;
 
-public class Day02KafkaConsumer {
+public class Day03KafkaConsumer {
 
-    private static final Logger log = LoggerFactory.getLogger(Day02KafkaConsumer.class);
+    private static final Logger log = LoggerFactory.getLogger(Day03KafkaConsumer.class);
 
-    public static void main(String[] args) {
+    public static void start(String instanceId) {
 
         // Properties stores the Kafka client configuration used to create the consumer.
         Properties props = new Properties();
@@ -24,7 +24,7 @@ public class Day02KafkaConsumer {
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
 
         // Consumers in the same group share partitions and committed offsets.
-        props.put(ConsumerConfig.GROUP_ID_CONFIG, "play-group--456");
+        props.put(ConsumerConfig.GROUP_ID_CONFIG, "inventory-service");
 
         // Kafka stores keys and values as bytes; these deserializers convert them to
         // Strings.
@@ -41,16 +41,23 @@ public class Day02KafkaConsumer {
 
         // Static membership lets Kafka recognize this consumer as the same member after
         // a restart.
-        props.put(ConsumerConfig.GROUP_INSTANCE_ID_CONFIG, "1");
+        props.put(ConsumerConfig.GROUP_INSTANCE_ID_CONFIG, "consumer-" + instanceId);
 
         // The generic types describe the key and value types returned by the consumer.
-        KafkaConsumer<String, String> consumer = new KafkaConsumer<>(props);
 
         // Subscription lets Kafka assign this consumer one or more partitions of the
         // topic.
-        consumer.subscribe(Pattern.compile("order-events.*"));
 
-        try {
+        // CooperativeStickyAssignor keeps unaffected partitions assigned during
+        // a rebalance, so only partitions that must move are revoked.
+        props.put(
+                ConsumerConfig.PARTITION_ASSIGNMENT_STRATEGY_CONFIG,
+                CooperativeStickyAssignor.class.getName()
+        );
+
+        try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(props)) {
+            consumer.subscribe(Pattern.compile("order.*"));
+
             // A Kafka consumer must continuously poll to receive records and maintain its
             // group membership.
             while (true) {
@@ -80,7 +87,7 @@ public class Day02KafkaConsumer {
         } finally {
             // Release network resources and leave the consumer group when the application
             // exits.
-            consumer.close();
+            // consumer.close();
         }
     }
 
