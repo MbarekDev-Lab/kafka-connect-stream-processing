@@ -113,7 +113,6 @@ public class Day03KafkaConsumer {
                     log.warn("Partitions lost: {}", partitions);
                 }
             });
-
             // A Kafka consumer must continuously poll to receive records and maintain its
             // group membership.
             while (true) {
