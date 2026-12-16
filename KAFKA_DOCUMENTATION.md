@@ -450,6 +450,127 @@ kafka-console-consumer.sh \
 - Kafka stores this group's committed offsets.
 - If the group has no prior committed offset, the consumer starts according to the broker's default auto-offset-reset policy, commonly `latest`.
 
+## Current POC workflow: create and test `order-events`
+
+The current POC Kafka container uses `apache/kafka:3.8.1`. Its Kafka CLI is
+located at `/opt/kafka/bin`, not `/kafka/bin`.
+
+Enter the running Kafka container:
+
+```bash
+docker exec -it kafka bash
+cd /opt/kafka/bin
+```
+
+### Create a three-partition topic
+
+```bash
+./kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --create \
+  --partitions 3
+```
+
+The output confirms that the topic was created:
+
+```text
+Created topic order-events.
+```
+
+The topic is created with a replication factor of 1 because the POC has a
+single Kafka broker.
+
+### List topics
+
+```bash
+./kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --list
+```
+
+The expected topic list includes:
+
+```text
+__consumer_offsets
+_connect-configs
+_connect-offsets
+_connect-status
+order-events
+orders-server.public.orders
+```
+
+### Describe the topic
+
+```bash
+./kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --describe
+```
+
+The expected output shows three partitions and one replica for each partition:
+
+```text
+Topic: order-events     TopicId: Zh8D1mgnQ_26tdR_kQxfeg PartitionCount: 3       ReplicationFactor: 1Configs:
+        Topic: order-events     Partition: 0    Leader: 1       Replicas: 1     Isr: 1  Elr:    LastKnownElr:
+        Topic: order-events     Partition: 1    Leader: 1       Replicas: 1     Isr: 1  Elr:    LastKnownElr:
+        Topic: order-events     Partition: 2    Leader: 1       Replicas: 1     Isr: 1  Elr:    LastKnownElr:
+```
+
+### Produce a test message
+
+Start the console producer:
+
+```bash
+./kafka-console-producer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events
+```
+
+Enter one message and press Enter:
+
+```text
+>order 1
+```
+
+Press `Ctrl+D` to stop the producer.
+
+### Consume the message from the beginning
+
+Start the console consumer:
+
+```bash
+./kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic order-events \
+  --from-beginning
+```
+
+The consumer prints the previously produced record:
+
+```text
+order 1
+```
+
+The final line reports the number of messages processed:
+
+```text
+Processed a total of 1 messages
+```
+
+Press `Ctrl+C` to stop the consumer.
+
+If you are already inside the Kafka container, use `./kafka-topics.sh` or
+`./kafka-console-*` because `/opt/kafka/bin` is not added to the container's
+`PATH`. From the macOS host, use:
+
+```bash
+docker exec kafka /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --list
+```
+
 ## Latest session review: `order-events`
 
 This sequence records the commands used to create a topic, produce messages, consume them, and test a consumer group.

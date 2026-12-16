@@ -1,4 +1,4 @@
-package org.mbarek.kafkaplaygroung.dayo1;
+package org.mbarek.kafkaplaygroung.day01;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
