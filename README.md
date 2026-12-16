@@ -14,6 +14,7 @@ A hands on Apache Kafka repository covering Kafka brokers, KRaft, Docker, topics
 
 - [Kafka learning tutorial](KAFKA_DOCUMENTATION.md)
 - [Java Kafka project guide](JAVA_KAFKA_PROJECT_DOCUMENTATION.md)
+- [Day 04: three-node KRaft cluster reference](kafka-connect-enterprise-integration/src/main/java/org/mbarek/kafkaplaygroung/day04/kafka_cluster/README.md)
 
 ## Java Kafka project
 
