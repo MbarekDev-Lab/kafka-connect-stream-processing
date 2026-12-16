@@ -10,24 +10,44 @@ import org.slf4j.LoggerFactory;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 
-public class Day02KafkaProducer {
-    private static final Logger log = LoggerFactory.getLogger(Day02KafkaProducer.class);
+/**
+ * Kafka producer lesson that sends 100 string records to the
+ * {@code order-events} topic.
+ *
+ * <p>The producer sends records asynchronously. The callback reports the
+ * destination partition and offset after Kafka accepts a record. A one-second
+ * delay between sends makes the sequence easier to observe in the console.
+ */
+public class Day03KafkaProducer {
+    private static final Logger log = LoggerFactory.getLogger(Day03KafkaProducer.class);
 
+    /**
+     * Configures a Kafka producer, sends records, and closes the producer
+     * automatically when the method finishes.
+     */
     public static void main(String[] args) {
-        Properties props = new Properties();// Create a Properties object to hold the Kafka producer configuration
+         Properties props = new Properties();
+
+        // Kafka uses this address to discover the broker and cluster metadata.
         props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
+
+        // Keys and values are Java Strings, so Kafka must serialize them to bytes.
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
 
-        KafkaProducer<String, String> producer = new KafkaProducer<>(props);   // Create a Kafka producer with the specified properties
-        try {
-            for (int i = 0; i < 10; i++) {
+        // try-with-resources closes the producer after the try block completes.
+        try (KafkaProducer<String, String> producer = new KafkaProducer<>(props)) {
+            for (int i = 0; i < 100; i++) {
                 String key = "key-" + i;
                 String value = "value-" + i;
-                ProducerRecord<String, String> record =
-                        new ProducerRecord<>("order-events", key, value);// Create a ProducerRecord with the topic name, key, and value
 
-                producer.send(record, (metadata, exception) -> {// Send the record asynchronously and provide a callback to handle the response
+                // The key determines partition assignment; the value is the record payload.
+                ProducerRecord<String, String> record =
+                        new ProducerRecord<>("order-events", key, value);
+
+                // send() is asynchronous. The callback runs when Kafka accepts or rejects
+                // the record, and it is not executed on the current thread.
+                producer.send(record, (metadata, exception) -> {
                     if (exception != null) {
                         log.error("Error sending record with key {}: {}", key, exception.getMessage());
                     } else {
@@ -36,15 +56,15 @@ public class Day02KafkaProducer {
                     }
                 });
 
+                // Slow the sequence so that partition and offset logs are easy to follow.
                 TimeUnit.SECONDS.sleep(1);
             }
 
-            producer.flush(); // Ensure all records are sent before closing the producer
+            // Wait until all asynchronous sends have completed before the producer closes.
+            producer.flush();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.error("Producer interrupted while waiting between records", e);
-        } finally {
-            producer.close();// Close the producer to release resources
         }
     }
 }
