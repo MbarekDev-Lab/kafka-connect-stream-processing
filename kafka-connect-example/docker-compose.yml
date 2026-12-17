@@ -70,7 +70,7 @@ services:
 
   # S3-compatible storage (MinIO) - S3 sink connector writes here
   minio:
-    image: minio/minio:latest
+    image: bitnamilegacy/minio:latest
     hostname: minio
     container_name: minio
     ports:
@@ -91,7 +91,7 @@ services:
 
   # Create MinIO bucket on startup (one-shot: exits 0 after creating bucket)
   minio-init:
-    image: minio/mc:latest
+    image: bitnamilegacy/minio-client:latest
     container_name: minio-init
     restart: "no"
     depends_on:
