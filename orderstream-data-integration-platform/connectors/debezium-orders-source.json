@@ -7,7 +7,6 @@
     "database.user": "debezium",
     "database.password": "debezium",
     "database.dbname": "orders",
-    "database.server.name": "orders-server",
     "topic.prefix": "orders-server",
     "table.include.list": "public.orders",
     "plugin.name": "pgoutput",

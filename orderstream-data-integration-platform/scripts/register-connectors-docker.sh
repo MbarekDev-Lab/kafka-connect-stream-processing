@@ -26,11 +26,16 @@ for name in orders-db-source orders-to-analytics-jdbc-sink orders-to-s3-sink; do
       *) echo "Unknown connector $name"; continue ;;
     esac
     echo "Creating connector $name from $file..."
-    curl -sf -X POST -H "Content-Type: application/json" \
+    if curl -sf -X POST -H "Content-Type: application/json" \
       --data @"/connectors/$file" \
-      "$CONNECT_URL/connectors" && echo "  OK" || echo "  Failed"
+      "$CONNECT_URL/connectors" > /dev/null; then
+      echo "  OK"
+    else
+      echo "  Failed to create $name" >&2
+      exit 1
+    fi
   fi
 done
 
 echo "Done. Connectors:"
-curl -sf "$CONNECT_URL/connectors" || true
+curl -sf "$CONNECT_URL/connectors"

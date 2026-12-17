@@ -1,6 +1,10 @@
-# Kafka Connect POC: Order Service → Analytics (DB + S3)
+# OrderStream Data Integration Platform
+
+**Enterprise CDC and data-product integration platform (Kafka Connect POC)**
 
 A proof-of-concept demonstrating **Kafka Connect** with a real use case: orders flow from an **order-service** into a database, then a **source connector** streams changes to Kafka; two **sink connectors** persist the same stream to **PostgreSQL** (analytics DB) and **S3 (MinIO)**. An **analytics-service** reads from both stores.
+
+For the enterprise context, target architecture, control planes, operational requirements, and roadmap, see [ENTERPRISE_ARCHITECTURE.md](ENTERPRISE_ARCHITECTURE.md).
 
 Kafka runs in **KRaft mode** (Apache Kafka 3.8.1)—no Zookeeper.
 
